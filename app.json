@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "LearningExpo",
-    "slug": "LearningExpo",
+    "name": "SampleExpo",
+    "slug": "SampleExpo",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "learningexpo",
+    "scheme": "SampleExpo",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
