@@ -1,17 +1,19 @@
 /* eslint-disable react/jsx-no-undef */
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   TextInput,
   Text,
   TouchableOpacity,
   ActivityIndicator,
+  StyleSheet, // Added StyleSheet for more organized styling
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
 import api from "../../services/api";
 import { connectSocket } from "../../services/socket";
 import Toast from "react-native-toast-message";
+import axios from "axios";
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -28,7 +30,7 @@ export default function LoginScreen() {
         type: "error",
         text1: "Validation Error",
         text2: "Please fill in all fields",
-        visibilityTime: 3000,
+        visibilityTime: 2000,
       });
       return;
     }
@@ -38,7 +40,7 @@ export default function LoginScreen() {
         type: "error",
         text1: "Validation Error",
         text2: "Please enter a username",
-        visibilityTime: 3000,
+        visibilityTime: 2000,
       });
       return;
     }
@@ -88,64 +90,70 @@ export default function LoginScreen() {
         type: "error",
         text1: isSignup ? "Signup Failed" : "Login Failed",
         text2: err.response?.data?.message || "Something went wrong",
-        visibilityTime: 3000,
+        visibilityTime: 2000,
       });
+      console.log("err", err);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <View className="flex-1 justify-center items-center bg-white">
-      <View className="border-2 border-blue-300 rounded-xl p-6 w-11/12 max-w-md">
-
-        <Text className="text-2xl font-bold text-center mb-6">
-          {isSignup ? "Sign Up" : "Login"}
+    <View style={styles.container}>
+      <Text style={styles.appTitle}>Chat App</Text>
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>
+          {isSignup ? "Create Account" : "Welcome Back! login in to continue"}
         </Text>
 
         {isSignup && (
-          <>
-            <Text className="mb-2">Username:</Text>
+          <View style={styles.inputGroup}>
+            <Text style={styles.inputLabel}>Username:</Text>
             <TextInput
-              placeholder="Username"
+              placeholder="Enter your username"
               value={username}
               onChangeText={setUsername}
-              className="border border-gray-300 rounded-md p-3 mb-3 w-full"
+              style={styles.input}
+              placeholderTextColor="#999"
             />
-          </>
+          </View>
         )}
 
-        <Text className="mb-2">Email:</Text>
-        <TextInput
-          placeholder="Email"
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          className="border border-gray-300 rounded-md p-3 mb-3 w-full"
-        />
+        <View style={styles.inputGroup}>
+          <Text style={styles.inputLabel}>Email:</Text>
+          <TextInput
+            placeholder="Enter your email"
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            style={styles.input}
+            placeholderTextColor="#999"
+          />
+        </View>
 
-        <Text className="mb-2">Password:</Text>
-        <TextInput
-          placeholder="Password"
-          secureTextEntry
-          value={password}
-          onChangeText={setPassword}
-          className="border border-gray-300 rounded-md p-3 mb-6 w-full"
-        />
+        <View style={styles.inputGroup}>
+          <Text style={styles.inputLabel}>Password:</Text>
+          <TextInput
+            placeholder="Enter your password"
+            secureTextEntry
+            value={password}
+            onChangeText={setPassword}
+            style={styles.input}
+            placeholderTextColor="#999"
+          />
+        </View>
 
         <TouchableOpacity
           onPress={handleAuth}
           disabled={loading}
-          className={`rounded-xl p-3 mt-2 ${
-            loading ? "bg-yellow-300" : "bg-yellow-500"
-          }`}
+          style={[styles.authButton, loading && styles.authButtonLoading]}
         >
           {loading ? (
             <ActivityIndicator color="#fff" />
           ) : (
-            <Text className="text-white text-center font-semibold text-base">
-              {isSignup ? "Register" : "Login"}
+            <Text style={styles.authButtonText}>
+              {isSignup ? "Sign Up" : "Log In"}
             </Text>
           )}
         </TouchableOpacity>
@@ -157,15 +165,96 @@ export default function LoginScreen() {
             setEmail("");
             setPassword("");
           }}
+          style={styles.toggleAuthButton}
         >
-          <Text className="text-center mt-5 text-blue-500">
+          <Text style={styles.toggleAuthButtonText}>
             {isSignup
-              ? "Already have an account? Login"
-              : "Don't have an account? Sign up"}
+              ? "Already have an account? Log In"
+              : "Don't have an account? Sign Up"}
           </Text>
         </TouchableOpacity>
-
       </View>
     </View>
   );
 }
+
+// Using StyleSheet for better organization and readability
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "#f0f2f5", // Light gray background
+    paddingHorizontal: 20,
+  },
+  appTitle: {
+    fontSize: 42, // Slightly larger title
+    fontWeight: "bold",
+    color: "#333",
+    marginBottom: 40, // More space below title
+  },
+  card: {
+    backgroundColor: "#ffffff",
+    borderRadius: 16, // Softer corners
+    padding: 24,
+    width: "100%",
+    maxWidth: 400,
+    shadowColor: "#000", // Add shadow for depth
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  cardTitle: {
+    fontSize: 28, // Slightly larger card title
+    fontWeight: "600", // Semi-bold
+    textAlign: "center",
+    color: "#333",
+    marginBottom: 28, // More space below card title
+  },
+  inputGroup: {
+    marginBottom: 16, // Space between input groups
+  },
+  inputLabel: {
+    fontSize: 16,
+    color: "#555",
+    marginBottom: 8,
+    fontWeight: "500", // Medium font weight for labels
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: "#e0e0e0", // Lighter border color
+    borderRadius: 10, // Rounded input fields
+    paddingVertical: 12, // More vertical padding
+    paddingHorizontal: 15,
+    fontSize: 16,
+    color: "#333",
+    backgroundColor: "#fdfdfd", // Slight background for input
+  },
+  authButton: {
+    backgroundColor: "#007bff", // A common blue for primary actions
+    borderRadius: 10,
+    paddingVertical: 14, // More padding for a taller button
+    marginTop: 20, // Space above the button
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  authButtonLoading: {
+    backgroundColor: "#6c757d", // A subtle gray when loading
+  },
+  authButtonText: {
+    color: "#fff",
+    textAlign: "center",
+    fontWeight: "700", // Bolder text
+    fontSize: 17, // Slightly larger text
+  },
+  toggleAuthButton: {
+    marginTop: 25, // More space above this button
+  },
+  toggleAuthButtonText: {
+    textAlign: "center",
+    color: "#007bff", // Matching the primary button color
+    fontSize: 16,
+    fontWeight: "500",
+  },
+});

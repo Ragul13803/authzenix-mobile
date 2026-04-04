@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "SampleExpo",
-    "slug": "SampleExpo",
+    "name": "ChatApp",
+    "slug": "ChatApp",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "SampleExpo",
+    "scheme": "ChatApp",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
@@ -23,7 +23,7 @@
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/ChatbotChat.jpg"
     },
     "plugins": [
       "expo-router",

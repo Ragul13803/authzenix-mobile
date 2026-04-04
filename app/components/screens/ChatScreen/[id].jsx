@@ -34,6 +34,23 @@ const THEME = {
   ],
 };
 
+// FIX: renamed param to 'userId' to avoid conflict with route 'id'
+const getAvatarColor = (userId) =>
+  THEME.avatarColors[(Number(userId) || 0) % THEME.avatarColors.length];
+
+const getInitials = (name) => {
+  if (!name) return '?';
+  return String(name)[0].toUpperCase();
+};
+
+const formatTime = (dateStr) => {
+  if (!dateStr) return '';
+  return new Date(dateStr).toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
+
 export default function ChatScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
@@ -57,7 +74,9 @@ export default function ChatScreen() {
 
   useEffect(() => {
     if (!id) return;
+
     loadMessages();
+
     if (!socket) return;
 
     socket.emit('join_room', { roomId: Number(id) });
@@ -65,7 +84,9 @@ export default function ChatScreen() {
     const handleNewMessage = (message) => {
       if (message.room_id === Number(id)) {
         setMessages((prev) => [...prev, message]);
-        setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
+        setTimeout(() => {
+          flatListRef.current?.scrollToEnd({ animated: true });
+        }, 100);
       }
     };
 
@@ -88,23 +109,32 @@ export default function ChatScreen() {
   }, [id]);
 
   const loadUser = async () => {
-    const user = await AsyncStorage.getItem('user');
-    if (user) setCurrentUser(JSON.parse(user));
+    try {
+      const user = await AsyncStorage.getItem('user');
+      if (user) setCurrentUser(JSON.parse(user));
+    } catch (error) {
+      console.log('loadUser error:', error.message);
+    }
   };
 
   const loadMessages = async () => {
     try {
       const res = await api.get(`/rooms/${id}/messages`);
-      setMessages(res.data);
-
+      setMessages(res.data || []);
+    
       const roomsRes = await api.get('/rooms');
       const room = roomsRes.data.find((r) => r.id === Number(id));
       if (room) {
-        setRoomName(room.name || `Room ${id}`);
-        setIsGroup(room.is_group);
+        setRoomName(room.display_name || room.name || `Room ${id}`);
+        setIsGroup(Boolean(room.is_group));
       }
-
-      setTimeout(() => flatListRef.current?.scrollToEnd({ animated: false }), 100);
+    
+      // Mark as read when opening chat
+      await markAsRead();
+    
+      setTimeout(() => {
+        flatListRef.current?.scrollToEnd({ animated: false });
+      }, 100);
     } catch (error) {
       console.log('loadMessages error:', error.response?.data || error.message);
     } finally {
@@ -117,9 +147,15 @@ export default function ChatScreen() {
 
     socket.emit(
       'send_message',
-      { roomId: Number(id), content: text, tempId: Date.now().toString() },
+      {
+        roomId: Number(id),
+        content: text.trim(),
+        tempId: Date.now().toString(),
+      },
       (response) => {
-        if (!response?.ok) console.log('send error:', response?.message);
+        if (!response?.ok) {
+          console.log('send error:', response?.message);
+        }
       }
     );
 
@@ -127,32 +163,30 @@ export default function ChatScreen() {
     socket.emit('typing', { roomId: Number(id), isTyping: false });
   };
 
+  // Add this function inside ChatScreen
+  const markAsRead = async () => {
+    try {
+      await api.post(`/rooms/${id}/read`);
+    } catch (error) {
+      console.log('markAsRead error:', error.message);
+    }
+  };
+
   const onTyping = (value) => {
     setText(value);
     if (!socket || !id) return;
+
     socket.emit('typing', { roomId: Number(id), isTyping: true });
+
     if (typingTimeout.current) clearTimeout(typingTimeout.current);
     typingTimeout.current = setTimeout(() => {
       socket.emit('typing', { roomId: Number(id), isTyping: false });
     }, 1000);
   };
 
-  const getInitials = (name) => {
-    if (!name) return '?';
-    return name[0].toUpperCase();
+  const isMine = (senderId) => {
+    return Number(currentUser?.id) === Number(senderId);
   };
-
-  const getAvatarColor = (id) =>
-    THEME.avatarColors[(id || 0) % THEME.avatarColors.length];
-
-  const formatTime = (dateStr) => {
-    return new Date(dateStr).toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
-
-  const isMine = (senderId) => currentUser?.id === senderId;
 
   if (!id) {
     return (
@@ -164,7 +198,14 @@ export default function ChatScreen() {
 
   if (loading) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: THEME.background }}>
+      <View
+        style={{
+          flex: 1,
+          justifyContent: 'center',
+          alignItems: 'center',
+          backgroundColor: THEME.background,
+        }}
+      >
         <ActivityIndicator size="large" color={THEME.primary} />
       </View>
     );
@@ -190,15 +231,12 @@ export default function ChatScreen() {
           shadowRadius: 4,
         }}
       >
-        {/* Back */}
+        {/* Back button */}
         <TouchableOpacity
           onPress={() => router.back()}
-          style={{
-            marginRight: 10,
-            padding: 4,
-          }}
+          style={{ marginRight: 10, padding: 4 }}
         >
-          <Text style={{ color: '#fff', fontSize: 22 }}>←</Text>
+          <Text style={{ color: '#fff', fontSize: 22 }}>{'←'}</Text>
         </TouchableOpacity>
 
         {/* Avatar */}
@@ -221,7 +259,7 @@ export default function ChatScreen() {
         {/* Room name + status */}
         <View style={{ flex: 1 }}>
           <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 17 }}>
-            {roomName}
+            {String(roomName)}
           </Text>
           <Text style={{ color: 'rgba(255,255,255,0.75)', fontSize: 12 }}>
             {typingUser
@@ -238,17 +276,20 @@ export default function ChatScreen() {
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        {/* Message list */}
+        {/* Message List */}
         <FlatList
           ref={flatListRef}
           data={messages}
-          keyExtractor={(item) => item.id.toString()}
+          keyExtractor={(item, index) =>
+            item.id ? item.id.toString() : index.toString()
+          }
           contentContainerStyle={{ padding: 14, paddingBottom: 10 }}
           onContentSizeChange={() =>
             flatListRef.current?.scrollToEnd({ animated: true })
           }
           renderItem={({ item }) => {
             const mine = isMine(item.sender_id);
+
             return (
               <View
                 style={{
@@ -256,9 +297,16 @@ export default function ChatScreen() {
                   alignItems: mine ? 'flex-end' : 'flex-start',
                 }}
               >
-                {/* Sender name for group - others only */}
+                {/* Sender name — group only, others only */}
                 {!mine && isGroup && (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4, marginLeft: 4 }}>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      marginBottom: 4,
+                      marginLeft: 4,
+                    }}
+                  >
                     <View
                       style={{
                         width: 22,
@@ -270,20 +318,35 @@ export default function ChatScreen() {
                         marginRight: 6,
                       }}
                     >
-                      <Text style={{ color: '#fff', fontSize: 10, fontWeight: 'bold' }}>
+                      <Text
+                        style={{
+                          color: '#fff',
+                          fontSize: 10,
+                          fontWeight: 'bold',
+                        }}
+                      >
                         {getInitials(item.username)}
                       </Text>
                     </View>
-                    <Text style={{ fontSize: 12, color: THEME.primary, fontWeight: '600' }}>
-                      {item.username}
+
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        color: THEME.primary,
+                        fontWeight: '600',
+                      }}
+                    >
+                      {String(item.username || '')}
                     </Text>
                   </View>
                 )}
 
-                {/* Bubble */}
+                {/* Message Bubble */}
                 <View
                   style={{
-                    backgroundColor: mine ? THEME.myBubble : THEME.otherBubble,
+                    backgroundColor: mine
+                      ? THEME.myBubble
+                      : THEME.otherBubble,
                     borderRadius: 18,
                     borderBottomRightRadius: mine ? 4 : 18,
                     borderBottomLeftRadius: mine ? 18 : 4,
@@ -297,18 +360,20 @@ export default function ChatScreen() {
                     shadowRadius: 3,
                   }}
                 >
-                  {/* Message text */}
+                  {/* Content */}
                   <Text
                     style={{
                       fontSize: 15,
-                      color: mine ? THEME.myBubbleText : THEME.otherBubbleText,
+                      color: mine
+                        ? THEME.myBubbleText
+                        : THEME.otherBubbleText,
                       lineHeight: 21,
                     }}
                   >
-                    {item.content}
+                    {String(item.content || '')}
                   </Text>
 
-                  {/* Time row */}
+                  {/* Time + tick */}
                   <View
                     style={{
                       flexDirection: 'row',
@@ -321,14 +386,22 @@ export default function ChatScreen() {
                     <Text
                       style={{
                         fontSize: 10,
-                        color: mine ? 'rgba(255,255,255,0.65)' : THEME.time,
+                        color: mine
+                          ? 'rgba(255,255,255,0.65)'
+                          : THEME.time,
                       }}
                     >
                       {formatTime(item.created_at)}
                     </Text>
+
                     {mine && (
-                      <Text style={{ fontSize: 10, color: 'rgba(255,255,255,0.75)' }}>
-                        ✓✓
+                      <Text
+                        style={{
+                          fontSize: 10,
+                          color: 'rgba(255,255,255,0.75)',
+                        }}
+                      >
+                        {'✓✓'}
                       </Text>
                     )}
                   </View>
@@ -366,13 +439,10 @@ export default function ChatScreen() {
               maxHeight: 110,
               elevation: 1,
               color: '#1A1A2E',
-              shadowColor: '#000',
-              shadowOpacity: 0.05,
-              shadowRadius: 3,
             }}
           />
 
-          {/* Send button */}
+          {/* Send Button */}
           <TouchableOpacity
             onPress={sendMessage}
             style={{
@@ -385,7 +455,7 @@ export default function ChatScreen() {
               elevation: 2,
             }}
           >
-            <Text style={{ color: '#fff', fontSize: 20 }}>➤</Text>
+            <Text style={{ color: '#fff', fontSize: 20 }}>{'➤'}</Text>
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
